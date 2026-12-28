@@ -2,13 +2,14 @@
 import { A, B, kyiv, lviv, memoryStorage, stockOf } from '../helpers';
 
 const original = ['original', require('../../original/cart-service.js')] as const;
+const refactored = ['src', require('../../src/cart-service')] as const;
 
 type Options = { stock?: { getStock: (id: number) => unknown }; storage?: any; session?: any };
 
 const create = (Cart: any, { stock = stockOf(100), storage = memoryStorage(), session = memoryStorage() }: Options = {}) =>
   new Cart(storage, stock, session);
 
-describe.each([original])('%s: основна поведінка', (_version, Cart) => {
+describe.each([original, refactored])('%s: основна поведінка', (_version, Cart) => {
   describe('товари', () => {
     it('повторне додавання збільшує кількість, ціна лишається першою', async () => {
       const cart = create(Cart);
@@ -128,7 +129,7 @@ describe.each([original])('%s: основна поведінка', (_version, Ca
   });
 });
 
-describe.each([original])('%s: три копії розрахунку знижки', (_version, Cart) => {
+describe.each([original, refactored])('%s: три копії розрахунку знижки', (_version, Cart) => {
   it.each([
     ['10 штук', 10, null, undefined, 100, 1000, 900],
     ['BLACKFRIDAY і лояльність', 1, 'BLACKFRIDAY', { orders: 10 }, 25, 65, 75],
@@ -151,7 +152,7 @@ describe.each([original])('%s: три копії розрахунку знижк
   });
 });
 
-describe.each([original])('%s: граничні значення', (_version, Cart) => {
+describe.each([original, refactored])('%s: граничні значення', (_version, Cart) => {
   it('кількість 0 додає одну штуку', async () => {
     const cart = create(Cart);
     expect(await cart.addItem(A, 0)).toBe(true);
@@ -210,7 +211,7 @@ describe.each([original])('%s: граничні значення', (_version, Ca
   });
 });
 
-describe.each([original])('%s: збої сховища', (_version, Cart) => {
+describe.each([original, refactored])('%s: збої сховища', (_version, Cart) => {
   it.each([
     ['зламаний JSON', '{oops', SyntaxError],
     ['null', 'null', TypeError],
@@ -246,7 +247,7 @@ describe.each([original])('%s: збої сховища', (_version, Cart) => {
   });
 });
 
-describe.each([original])('%s: склад відповідає через Promise', (_version, Cart) => {
+describe.each([original, refactored])('%s: склад відповідає через Promise', (_version, Cart) => {
   it('перевірка залишку мовчки не працює', async () => {
     const cart = create(Cart, { stock: { getStock: async () => 0 } });
     expect(await cart.addItem(A, 5)).toBe(true);
