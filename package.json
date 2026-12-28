@@ -4,7 +4,8 @@
   "description": "Рефакторинг legacy-модуля кошика (ПР7, частина 2, варіант 1)",
   "private": true,
   "scripts": {
-    "test": "jest --coverage --verbose"
+    "test": "jest --coverage --verbose",
+    "typecheck": "tsc"
   },
   "engines": {
     "node": ">=20"

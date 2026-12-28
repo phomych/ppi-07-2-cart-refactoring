@@ -2,7 +2,7 @@
 import { A, B, kyiv, lviv, memoryStorage, stockOf } from '../helpers';
 
 const original = ['original', require('../../original/cart-service.js')] as const;
-const refactored = ['src', require('../../src/cart-service')] as const;
+const refactored = ['src', require('../../src/cart-service').CartService] as const;
 
 type Options = { stock?: { getStock: (id: number) => unknown }; storage?: any; session?: any };
 
