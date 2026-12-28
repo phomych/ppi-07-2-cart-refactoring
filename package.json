@@ -1,0 +1,20 @@
+{
+  "name": "cart-refactoring",
+  "version": "1.0.0",
+  "description": "Рефакторинг legacy-модуля кошика (ПР7, частина 2, варіант 1)",
+  "private": true,
+  "scripts": {
+    "test": "jest --coverage --verbose"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.32",
+    "@swc/jest": "^0.2.39",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "jest": "^30.5.2",
+    "typescript": "^7.1.2"
+  }
+}
