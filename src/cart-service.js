@@ -1,6 +1,8 @@
 // cart-service.js
 'use strict';
 
+const { ShippingCalculator } = require('./shipping-calculator');
+
 function CartService(storage, inventory, session) {
   this.storage = storage || localStorage;
   this.session = session ||
@@ -8,6 +10,7 @@ function CartService(storage, inventory, session) {
   this.inventory = inventory;
   this.items = [];
   this.promo = null;
+  this.shipping = new ShippingCalculator();
 }
 
 CartService.prototype._indexOf = function (productId) {
@@ -99,21 +102,7 @@ CartService.prototype.getDiscount = function (user) {
 };
 
 CartService.prototype.getShipping = function (address) {
-  if (!address) {
-    return 0;
-  }
-  var weight = 0;
-  for (var i = 0; i < this.items.length; i++) {
-    weight += this.items[i].weight * this.items[i].qty;
-  }
-  var cost = address.city === 'Київ' ? 60 : 90;
-  if (weight > 2) {
-    cost += Math.ceil(weight - 2) * 12;
-  }
-  if (this.getSubtotal() >= 2000) {
-    cost = 0;
-  }
-  return cost;
+  return this.shipping.calculate(this.items, address, this.getSubtotal());
 };
 
 CartService.prototype.getTotal = function (user, address) {
