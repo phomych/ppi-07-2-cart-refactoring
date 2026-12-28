@@ -1,68 +1,53 @@
 'use strict';
 
+const { BULK, LOYALTY, MAX_DISCOUNT, PROMO_CODES } = require('./pricing-rules');
+
 const subtotalOf = (items) => items.reduce((sum, item) => sum + item.price * item.qty, 0);
 
 // Три копії з CartService перенесено як є. Вони дають різні результати, це виправляється окремим кроком
 class DiscountCalculator {
-  /** З getDiscount: знижки додаються, разом не більше 25 % */
+  /** З getDiscount: знижки додаються, разом не більше MAX_DISCOUNT */
   shownDiscount(items, promo, user) {
     const subtotal = subtotalOf(items);
-    let discount = 0;
+    let discount = subtotal * (PROMO_CODES.get(promo) ?? 0);
     for (const item of items) {
-      if (item.qty >= 10) {
-        discount += item.price * item.qty * 0.1;
+      if (item.qty >= BULK.minQuantity) {
+        discount += item.price * item.qty * BULK.rate;
       }
     }
-    if (promo === 'SAVE10') {
-      discount += subtotal * 0.1;
-    } else if (promo === 'SAVE15') {
-      discount += subtotal * 0.15;
-    } else if (promo === 'BLACKFRIDAY') {
-      discount += subtotal * 0.25;
+    if (user && user.orders > LOYALTY.ordersOver) {
+      discount += subtotal * LOYALTY.rate;
     }
-    if (user && user.orders > 5) {
-      discount += subtotal * 0.1;
-    }
-    return Math.round(Math.min(discount, subtotal * 0.25) * 100) / 100;
+    return Math.round(Math.min(discount, subtotal * MAX_DISCOUNT) * 100) / 100;
   }
 
-  /** З getTotal: знижки додаються без обмеження */
+  /** З getTotal: знижки додаються без обмеження, межі зсунуто на одиницю */
   shownPrice(items, promo, user) {
     const subtotal = subtotalOf(items);
-    let rate = 0;
-    if (promo === 'SAVE10') rate = 0.1;
-    if (promo === 'SAVE15') rate = 0.15;
-    if (promo === 'BLACKFRIDAY') rate = 0.25;
-    if (user && user.orders >= 5) rate += 0.1;
+    let rate = PROMO_CODES.get(promo) ?? 0;
+    if (user && user.orders >= LOYALTY.ordersOver) rate += LOYALTY.rate;
 
     let price = subtotal - subtotal * rate;
     for (const item of items) {
-      if (item.qty > 10) {
-        price -= item.price * item.qty * 0.1;
+      if (item.qty > BULK.minQuantity) {
+        price -= item.price * item.qty * BULK.rate;
       }
     }
     return price;
   }
 
-  /** З checkout: знижки множаться, разом не більше 25 % */
+  /** З checkout: знижки множаться, разом не більше MAX_DISCOUNT */
   chargedPrice(items, promo, user) {
     let price = 0;
     for (const item of items) {
       const line = item.price * item.qty;
-      price += item.qty >= 10 ? line - line * 0.1 : line;
+      price += item.qty >= BULK.minQuantity ? line - line * BULK.rate : line;
     }
-    const code = promo ? promo.toUpperCase() : '';
-    if (code === 'SAVE10') {
-      price -= price * 0.1;
-    } else if (code === 'SAVE15') {
-      price -= price * 0.15;
-    } else if (code === 'BLACKFRIDAY') {
-      price -= price * 0.25;
+    price -= price * (PROMO_CODES.get(promo?.toUpperCase()) ?? 0);
+    if (user && user.orders > LOYALTY.ordersOver) {
+      price -= price * LOYALTY.rate;
     }
-    if (user && user.orders > 5) {
-      price -= price * 0.1;
-    }
-    return Math.max(price, subtotalOf(items) * 0.75);
+    return Math.max(price, subtotalOf(items) * (1 - MAX_DISCOUNT));
   }
 }
 

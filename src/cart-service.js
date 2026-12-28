@@ -2,6 +2,7 @@
 'use strict';
 
 const { DiscountCalculator } = require('./discount-calculator');
+const { DEFAULT_WEIGHT, PROMO_CODES } = require('./pricing-rules');
 const { ShippingCalculator } = require('./shipping-calculator');
 
 function CartService(storage, inventory, session) {
@@ -37,7 +38,7 @@ CartService.prototype.addItem = function (product, qty) {
       id: product.id,
       name: product.name,
       price: product.price,
-      weight: product.weight || 0.5,
+      weight: product.weight || DEFAULT_WEIGHT,
       qty: qty
     });
   }
@@ -61,8 +62,7 @@ CartService.prototype.updateQuantity = function (productId, qty) {
 };
 
 CartService.prototype.applyPromo = function (code) {
-  var upper = code.toUpperCase();
-  if (upper !== 'SAVE10' && upper !== 'SAVE15' && upper !== 'BLACKFRIDAY') {
+  if (!PROMO_CODES.has(code.toUpperCase())) {
     return false;
   }
   this.promo = code;
