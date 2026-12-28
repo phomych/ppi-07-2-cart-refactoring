@@ -19,4 +19,4 @@ export class DiscountCalculator {
 
 const bulkRate = (item: CartItem) => (item.qty >= BULK.minQuantity ? BULK.rate : 0);
 const promoRate = (promo: string | null) => PROMO_CODES.get(promo?.toUpperCase() ?? '') ?? 0;
-const loyaltyRate = (user?: Customer | null) => (user && user.orders > LOYALTY.ordersOver ? LOYALTY.rate : 0);
+const loyaltyRate = (user?: Customer | null) => ((user?.orders ?? 0) > LOYALTY.ordersOver ? LOYALTY.rate : 0);

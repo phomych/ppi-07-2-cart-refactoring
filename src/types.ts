@@ -16,7 +16,7 @@ export interface CartItem extends Product {
 
 export interface Customer {
   /** Скільки замовлень покупець уже зробив */
-  orders: number;
+  orders?: number;
 }
 
 export interface Address {
@@ -42,6 +42,11 @@ export interface Order {
   discount: number;
   shipping: number;
   total: number;
+}
+
+/** Неправильні дані від коду, який викликає кошик */
+export class CartError extends Error {
+  override name = 'CartError';
 }
 
 export type CheckoutResult =

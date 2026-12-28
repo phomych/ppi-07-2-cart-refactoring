@@ -1,6 +1,7 @@
 import { DiscountCalculator } from './discount-calculator';
 import { roundMoney } from './money';
 import { DEFAULT_WEIGHT, PROMO_CODES } from './pricing-rules';
+import { parseQuantity } from './quantity';
 import { ShippingCalculator } from './shipping-calculator';
 import type {
   Address,
@@ -34,20 +35,23 @@ export class CartService {
     this.inventory = inventory;
   }
 
-  /** @returns false, якщо товару бракує на складі */
-  addItem(product: Product, qty?: number): boolean {
-    const quantity = qty || 1;
-    if (this.inventory.getStock(product.id) < quantity) return false;
-
+  /**
+   * @returns false, якщо товару бракує на складі
+   * @throws {CartError} якщо кількість не є цілим числом від 1
+   */
+  addItem(product: Product, qty: number | string = 1): boolean {
     const item = this.find(product.id);
+    const quantity = parseQuantity(qty, 1) + (item?.qty ?? 0);
+    if (!this.isInStock(product.id, quantity)) return false;
+
     if (item) {
-      item.qty += quantity;
+      item.qty = quantity;
     } else {
       this.items.push({
         id: product.id,
         name: product.name,
         price: product.price,
-        weight: product.weight || DEFAULT_WEIGHT,
+        weight: product.weight ?? DEFAULT_WEIGHT,
         qty: quantity,
       });
     }
@@ -55,23 +59,33 @@ export class CartService {
     return true;
   }
 
-  removeItem(productId: ProductId): void {
-    this.items.splice(this.items.findIndex(({ id }) => id === productId), 1);
+  /** @returns false, якщо товару немає в кошику */
+  removeItem(productId: ProductId): boolean {
+    if (!this.find(productId)) return false;
+    this.items = this.items.filter(({ id }) => id !== productId);
     this.save();
+    return true;
   }
 
-  /** @returns false, якщо товару немає в кошику */
-  updateQuantity(productId: ProductId, qty: number): boolean {
+  /**
+   * Кількість 0 прибирає товар із кошика.
+   * @returns false, якщо товару немає в кошику або бракує на складі
+   * @throws {CartError} якщо кількість не є цілим числом від 0
+   */
+  updateQuantity(productId: ProductId, qty: number | string): boolean {
+    const quantity = parseQuantity(qty, 0);
+    if (quantity === 0) return this.removeItem(productId);
+
     const item = this.find(productId);
-    if (!item) return false;
-    item.qty = qty;
+    if (!item || !this.isInStock(productId, quantity)) return false;
+    item.qty = quantity;
     this.save();
     return true;
   }
 
   /** @returns false, якщо такого промокоду немає */
   applyPromo(code: string): boolean {
-    if (!PROMO_CODES.has(code.toUpperCase())) return false;
+    if (typeof code !== 'string' || !PROMO_CODES.has(code.toUpperCase())) return false;
     this.promo = code;
     this.session.setItem('promo', code);
     return true;
@@ -97,7 +111,7 @@ export class CartService {
   checkout(user?: Customer | null, address?: Address | null): CheckoutResult {
     if (this.items.length === 0) return { success: false, error: 'EMPTY_CART' };
 
-    const missing = this.items.find((item) => this.inventory.getStock(item.id) < item.qty);
+    const missing = this.items.find((item) => !this.isInStock(item.id, item.qty));
     if (missing) return { success: false, error: 'OUT_OF_STOCK', productId: missing.id };
 
     const order: Order = {
@@ -111,7 +125,7 @@ export class CartService {
     };
     this.storage.setItem('lastOrder', JSON.stringify(order));
 
-    if (user) user.orders += 1;
+    if (user) user.orders = (user.orders ?? 0) + 1;
     this.items = [];
     this.promo = null;
     this.save();
@@ -127,6 +141,10 @@ export class CartService {
 
   save(): void {
     this.storage.setItem('cart', JSON.stringify({ items: this.items }));
+  }
+
+  private isInStock(productId: ProductId, quantity: number): boolean {
+    return !(this.inventory.getStock(productId) < quantity);
   }
 
   private find(productId: ProductId): CartItem | undefined {

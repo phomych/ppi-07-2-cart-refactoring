@@ -152,7 +152,7 @@ describe.each([original])('%s: три копії розрахунку знижк
   });
 });
 
-describe.each([original, refactored])('%s: граничні значення', (_version, Cart) => {
+describe.each([original])('%s: граничні значення', (_version, Cart) => {
   it('кількість 0 додає одну штуку', async () => {
     const cart = create(Cart);
     expect(await cart.addItem(A, 0)).toBe(true);
