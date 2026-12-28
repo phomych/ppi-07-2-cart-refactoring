@@ -1,6 +1,7 @@
 // cart-service.js
 'use strict';
 
+const { DiscountCalculator } = require('./discount-calculator');
 const { ShippingCalculator } = require('./shipping-calculator');
 
 function CartService(storage, inventory, session) {
@@ -10,6 +11,7 @@ function CartService(storage, inventory, session) {
   this.inventory = inventory;
   this.items = [];
   this.promo = null;
+  this.discounts = new DiscountCalculator();
   this.shipping = new ShippingCalculator();
 }
 
@@ -77,28 +79,7 @@ CartService.prototype.getSubtotal = function () {
 };
 
 CartService.prototype.getDiscount = function (user) {
-  var subtotal = this.getSubtotal();
-  var discount = 0;
-  for (var i = 0; i < this.items.length; i++) {
-    var item = this.items[i];
-    if (item.qty >= 10) {
-      discount += item.price * item.qty * 0.1;
-    }
-  }
-  if (this.promo === 'SAVE10') {
-    discount += subtotal * 0.1;
-  } else if (this.promo === 'SAVE15') {
-    discount += subtotal * 0.15;
-  } else if (this.promo === 'BLACKFRIDAY') {
-    discount += subtotal * 0.25;
-  }
-  if (user && user.orders > 5) {
-    discount += subtotal * 0.1;
-  }
-  if (discount > subtotal * 0.25) {
-    discount = subtotal * 0.25;
-  }
-  return Math.round(discount * 100) / 100;
+  return this.discounts.shownDiscount(this.items, this.promo, user);
 };
 
 CartService.prototype.getShipping = function (address) {
@@ -106,20 +87,7 @@ CartService.prototype.getShipping = function (address) {
 };
 
 CartService.prototype.getTotal = function (user, address) {
-  var subtotal = this.getSubtotal();
-  var rate = 0;
-  if (this.promo == 'SAVE10') rate = 0.1;
-  if (this.promo == 'SAVE15') rate = 0.15;
-  if (this.promo == 'BLACKFRIDAY') rate = 0.25;
-  if (user && user.orders >= 5) rate += 0.1;
-
-  var total = subtotal - subtotal * rate;
-  for (var i = 0; i < this.items.length; i++) {
-    if (this.items[i].qty > 10) {
-      total -= this.items[i].price * this.items[i].qty * 0.1;
-    }
-  }
-  total += this.getShipping(address);
+  var total = this.discounts.shownPrice(this.items, this.promo, user) + this.getShipping(address);
   return Math.round(total * 100) / 100;
 };
 
@@ -128,36 +96,15 @@ CartService.prototype.checkout = function (user, address) {
     return { success: false, error: 'EMPTY_CART' };
   }
 
-  var subtotal = 0;
-  var discounted = 0;
   for (var i = 0; i < this.items.length; i++) {
     var item = this.items[i];
     if (this.inventory.getStock(item.id) < item.qty) {
       return { success: false, error: 'OUT_OF_STOCK', productId: item.id };
     }
-    var line = item.price * item.qty;
-    subtotal += line;
-    if (item.qty >= 10) {
-      line -= line * 0.1;
-    }
-    discounted += line;
   }
 
-  var code = this.promo ? this.promo.toUpperCase() : '';
-  if (code === 'SAVE10') {
-    discounted -= discounted * 0.1;
-  } else if (code === 'SAVE15') {
-    discounted -= discounted * 0.15;
-  } else if (code === 'BLACKFRIDAY') {
-    discounted -= discounted * 0.25;
-  }
-  if (user && user.orders > 5) {
-    discounted -= discounted * 0.1;
-  }
-  if (discounted < subtotal * 0.75) {
-    discounted = subtotal * 0.75;
-  }
-
+  var subtotal = this.getSubtotal();
+  var discounted = this.discounts.chargedPrice(this.items, this.promo, user);
   var shipping = this.getShipping(address);
   var order = {
     success: true,
