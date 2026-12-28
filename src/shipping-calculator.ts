@@ -8,7 +8,8 @@ export class ShippingCalculator {
 
     const weight = items.reduce((sum, item) => sum + item.weight * item.qty, 0);
     const base = address.city === SHIPPING.capital ? SHIPPING.capitalPrice : SHIPPING.otherPrice;
-    const extra = Math.max(0, Math.ceil(weight - SHIPPING.includedWeight));
+    // Округлення до грамів, бо 0.2 * 3 + 0.8 * 3 дає 3.0000000000000004
+    const extra = Math.max(0, Math.ceil(Math.round((weight - SHIPPING.includedWeight) * 1000) / 1000));
     return base + extra * SHIPPING.extraKilogramPrice;
   }
 }

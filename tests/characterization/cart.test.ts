@@ -194,6 +194,19 @@ describe.each([original])('%s: граничні значення', (_version, Ca
     expect(cart.items).toMatchObject([{ id: 1 }]);
   });
 
+  it('похибка дробів додає зайвий кілограм: 3 кг коштують як 4', async () => {
+    const cart = create(Cart);
+    await cart.addItem({ ...A, weight: 0.2 }, 3);
+    await cart.addItem({ ...B, weight: 0.8 }, 3);
+    expect(cart.getShipping(kyiv)).toBe(84);
+  });
+
+  it('товар без ціни робить суму NaN', async () => {
+    const cart = create(Cart);
+    await cart.addItem({ id: 3, name: 'C' });
+    expect(cart.getSubtotal()).toBeNaN();
+  });
+
   it('порожній кошик має доставку, а вага 0 рахується як 0.5 кг', async () => {
     const cart = create(Cart);
     expect(cart.getTotal(null, lviv)).toBe(90);

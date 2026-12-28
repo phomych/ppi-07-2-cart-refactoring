@@ -41,6 +41,8 @@ describe('склад відповідає через Promise', () => {
     await cart.addItem(B, 2);
     stock.set(2, 1);
     expect(await cart.checkout()).toMatchObject({ error: 'OUT_OF_STOCK', productId: 2 });
+    stock.set(1, 1);
+    expect(await cart.checkout()).toMatchObject({ error: 'OUT_OF_STOCK', productId: 1 });
   });
 
   it.each([undefined, null, NaN])('залишок %p означає, що товару немає', async (quantity) => {

@@ -1,6 +1,6 @@
 import { CartService } from '../../src/cart-service';
 import { CartError } from '../../src/types';
-import type { Customer } from '../../src/types';
+import type { Customer, Product } from '../../src/types';
 import { A, B, kyiv, lviv, memoryStorage, stockOf } from '../helpers';
 
 const create = (stock = 100) => new CartService(memoryStorage(), stockOf(stock), memoryStorage());
@@ -62,6 +62,37 @@ describe('інші граничні значення', () => {
     expect(cart.getTotal(null, lviv)).toBe(0);
     await cart.addItem({ ...A, price: 10, weight: 0 }, 10);
     expect(cart.getShipping(kyiv)).toBe(60);
+  });
+
+  it('дробова вага рахується без похибки', async () => {
+    const cart = create();
+    await cart.addItem({ ...A, weight: 0.2 }, 3);
+    await cart.addItem({ ...B, weight: 0.8 }, 3);
+    expect(cart.getShipping(kyiv)).toBe(72);
+  });
+
+  it.each([{ price: undefined }, { price: NaN }, { price: -1 }, { price: '100' }, { weight: -1 }, { weight: NaN }])(
+    'товар із %p не потрапляє в кошик',
+    async (wrong) => {
+      const cart = create();
+      await expect(cart.addItem({ ...A, ...wrong } as Product)).rejects.toThrow(CartError);
+      expect(cart.items).toEqual([]);
+    },
+  );
+
+  it('безкоштовний товар дозволено, вага null рахується як 0.5 кг', async () => {
+    const cart = create();
+    expect(await cart.addItem({ ...A, price: 0, weight: null as unknown as undefined })).toBe(true);
+    expect(cart.items).toMatchObject([{ price: 0, weight: 0.5 }]);
+  });
+
+  it('після оформлення той самий кошик не має знижки', async () => {
+    const cart = create();
+    await cart.addItem(A);
+    await cart.applyPromo('SAVE10');
+    await cart.checkout();
+    await cart.addItem(A);
+    expect(cart.getTotal()).toBe(100);
   });
 
   it.each([undefined, null, 10, {}])('applyPromo(%p) повертає false', async (code) => {

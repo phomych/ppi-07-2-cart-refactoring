@@ -1,4 +1,4 @@
-import { parseQuantity } from '../../src/quantity';
+import { parseQuantity } from '../../src/validation';
 import { CartError } from '../../src/types';
 
 describe('parseQuantity', () => {

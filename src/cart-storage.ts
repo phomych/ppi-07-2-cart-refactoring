@@ -1,4 +1,5 @@
 import type { CartItem, KeyValueStorage, Order } from './types';
+import { isAmount } from './validation';
 
 const KEYS = { cart: 'cart', promo: 'promo', order: 'lastOrder' };
 
@@ -68,5 +69,3 @@ function isCartItem(value: unknown): value is CartItem {
     item.qty! > 0
   );
 }
-
-const isAmount = (value: unknown) => Number.isFinite(value) && (value as number) >= 0;

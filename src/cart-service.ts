@@ -2,8 +2,8 @@ import { CartStorage } from './cart-storage';
 import { DiscountCalculator } from './discount-calculator';
 import { roundMoney } from './money';
 import { DEFAULT_WEIGHT, PROMO_CODES } from './pricing-rules';
-import { parseQuantity } from './quantity';
 import { ShippingCalculator } from './shipping-calculator';
+import { CartError } from './types';
 import type {
   Address,
   CartItem,
@@ -15,6 +15,7 @@ import type {
   Product,
   ProductId,
 } from './types';
+import { isAmount, parseQuantity } from './validation';
 
 /** Методи, які змінюють кошик, повертають Promise і виконуються по черзі. Суми рахуються одразу. */
 export class CartService {
@@ -38,24 +39,22 @@ export class CartService {
 
   /**
    * @returns false, якщо товару бракує на складі
-   * @throws {CartError} якщо кількість не є цілим числом від 1
+   * @throws {CartError} якщо кількість не є цілим числом від 1 або ціна чи вага неправильні
    */
   addItem(product: Product, qty: number | string = 1): Promise<boolean> {
     return this.enqueue(async () => {
-      const item = this.find(product.id);
+      const { id, name, price } = product;
+      const weight = product.weight ?? DEFAULT_WEIGHT;
+      if (!isAmount(price) || !isAmount(weight)) throw new CartError(`Неправильна ціна або вага товару ${id}`);
+
+      const item = this.find(id);
       const quantity = parseQuantity(qty, 1) + (item?.qty ?? 0);
-      if (!(await this.isInStock(product.id, quantity))) return false;
+      if (!(await this.isInStock(id, quantity))) return false;
 
       if (item) {
         item.qty = quantity;
       } else {
-        this.items.push({
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          weight: product.weight ?? DEFAULT_WEIGHT,
-          qty: quantity,
-        });
+        this.items.push({ id, name, price, weight, qty: quantity });
       }
       await this.storage.saveItems(this.items);
       return true;
