@@ -97,6 +97,17 @@ describe('сховища браузера за замовчуванням', () =
     expect(session.getItem('promo')).toBe('SAVE10');
   });
 
+  it('доступ до сховищ заборонено: кошик працює, але не зберігається', async () => {
+    const denied = { get: () => { throw new Error('SecurityError'); }, configurable: true };
+    Object.defineProperty(globals, 'localStorage', denied);
+    Object.defineProperty(globals, 'sessionStorage', denied);
+    const cart = new CartService(null, stockOf(100));
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(await cart.load()).toEqual([]);
+    expect(await cart.addItem(A)).toBe(true);
+    expect(await cart.checkout()).toMatchObject({ success: true, total: 100 });
+  });
+
   it('без sessionStorage промокод пишеться поруч із кошиком', async () => {
     const local = memoryStorage();
     define('localStorage', local);

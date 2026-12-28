@@ -3,6 +3,8 @@ import { isAmount } from './validation';
 
 const KEYS = { cart: 'cart', promo: 'promo', order: 'lastOrder' };
 
+const NO_STORAGE: KeyValueStorage = { getItem: () => null, setItem: () => undefined };
+
 /**
  * Зберігає кошик у браузері. Збій сховища (переповнене, заборонене, зіпсовані дані)
  * записується в консоль і не заважає користуватися кошиком.
@@ -12,8 +14,8 @@ export class CartStorage {
   private readonly session: KeyValueStorage;
 
   constructor(local?: KeyValueStorage | null, session?: KeyValueStorage | null) {
-    this.local = local ?? localStorage;
-    this.session = session ?? (typeof sessionStorage === 'undefined' ? this.local : sessionStorage);
+    this.local = local ?? browserStorage('localStorage') ?? NO_STORAGE;
+    this.session = session ?? browserStorage('sessionStorage') ?? this.local;
   }
 
   /** @returns лише правильні позиції; порожній масив, якщо кошик не прочитався */
@@ -55,6 +57,16 @@ export class CartStorage {
     } catch (error) {
       console.error(`Не вдалося зберегти «${key}»:`, error);
     }
+  }
+}
+
+/** Браузер може заборонити доступ до сховища, тоді саме звернення до нього кидає помилку */
+function browserStorage(name: 'localStorage' | 'sessionStorage'): KeyValueStorage | null {
+  try {
+    return globalThis[name] ?? null;
+  } catch (error) {
+    console.error(`Сховище ${name} недоступне:`, error);
+    return null;
   }
 }
 

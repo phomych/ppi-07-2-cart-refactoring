@@ -232,6 +232,17 @@ describe.each([original])('%s: збої сховища', (_version, Cart) => {
     await expect(async () => create(Cart, { storage: memoryStorage({ cart }) }).load()).rejects.toThrow(error);
   });
 
+  it('браузер заборонив доступ до сховища: кошик не створюється', () => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { get: () => { throw new Error('SecurityError'); }, configurable: true });
+    try {
+      expect(() => new Cart(null, stockOf(1))).toThrow('SecurityError');
+    } finally {
+      if (before) Object.defineProperty(globalThis, 'localStorage', before);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
   it('об’єкт без items: load проходить, а наступний розрахунок падає', async () => {
     const cart = create(Cart, { storage: memoryStorage({ cart: '{}' }) });
     await cart.load();
