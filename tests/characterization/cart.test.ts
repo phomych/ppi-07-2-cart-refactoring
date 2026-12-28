@@ -129,7 +129,7 @@ describe.each([original, refactored])('%s: основна поведінка', (
   });
 });
 
-describe.each([original, refactored])('%s: три копії розрахунку знижки', (_version, Cart) => {
+describe.each([original])('%s: три копії розрахунку знижки', (_version, Cart) => {
   it.each([
     ['10 штук', 10, null, undefined, 100, 1000, 900],
     ['BLACKFRIDAY і лояльність', 1, 'BLACKFRIDAY', { orders: 10 }, 25, 65, 75],

@@ -1,4 +1,5 @@
 import { DiscountCalculator } from './discount-calculator';
+import { roundMoney } from './money';
 import { DEFAULT_WEIGHT, PROMO_CODES } from './pricing-rules';
 import { ShippingCalculator } from './shipping-calculator';
 import type {
@@ -77,11 +78,11 @@ export class CartService {
   }
 
   getSubtotal(): number {
-    return this.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+    return roundMoney(this.items.reduce((sum, item) => sum + item.price * item.qty, 0));
   }
 
   getDiscount(user?: Customer | null): number {
-    return this.discounts.shownDiscount(this.items, this.promo, user);
+    return this.discounts.calculate(this.items, this.promo, user);
   }
 
   /** @returns 0, доки адресу не вказано */
@@ -90,8 +91,7 @@ export class CartService {
   }
 
   getTotal(user?: Customer | null, address?: Address | null): number {
-    const price = this.discounts.shownPrice(this.items, this.promo, user);
-    return Math.round((price + this.getShipping(address)) * 100) / 100;
+    return roundMoney(this.getSubtotal() - this.getDiscount(user) + this.getShipping(address));
   }
 
   checkout(user?: Customer | null, address?: Address | null): CheckoutResult {
@@ -100,17 +100,14 @@ export class CartService {
     const missing = this.items.find((item) => this.inventory.getStock(item.id) < item.qty);
     if (missing) return { success: false, error: 'OUT_OF_STOCK', productId: missing.id };
 
-    const subtotal = this.getSubtotal();
-    const price = this.discounts.chargedPrice(this.items, this.promo, user);
-    const shipping = this.getShipping(address);
     const order: Order = {
       success: true,
       id: Date.now(),
       items: this.items,
-      subtotal,
-      discount: subtotal - price,
-      shipping,
-      total: Number((price + shipping).toFixed(2)),
+      subtotal: this.getSubtotal(),
+      discount: this.getDiscount(user),
+      shipping: this.getShipping(address),
+      total: this.getTotal(user, address),
     };
     this.storage.setItem('lastOrder', JSON.stringify(order));
 
