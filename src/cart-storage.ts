@@ -16,9 +16,9 @@ export class CartStorage {
   }
 
   /** @returns лише правильні позиції; порожній масив, якщо кошик не прочитався */
-  loadItems(): CartItem[] {
+  async loadItems(): Promise<CartItem[]> {
     try {
-      const saved: unknown = JSON.parse(this.local.getItem(KEYS.cart) ?? '{}');
+      const saved: unknown = JSON.parse((await this.local.getItem(KEYS.cart)) ?? '{}');
       const items = (saved as { items?: unknown } | null)?.items;
       return Array.isArray(items) ? items.filter(isCartItem) : [];
     } catch (error) {
@@ -27,30 +27,30 @@ export class CartStorage {
     }
   }
 
-  loadPromo(): string | null {
+  async loadPromo(): Promise<string | null> {
     try {
-      return this.session.getItem(KEYS.promo) || null;
+      return (await this.session.getItem(KEYS.promo)) || null;
     } catch (error) {
       console.error('Не вдалося прочитати промокод:', error);
       return null;
     }
   }
 
-  saveItems(items: readonly CartItem[]): void {
-    this.write(this.local, KEYS.cart, JSON.stringify({ items }));
+  saveItems(items: readonly CartItem[]): Promise<void> {
+    return this.write(this.local, KEYS.cart, JSON.stringify({ items }));
   }
 
-  savePromo(promo: string | null): void {
-    this.write(this.session, KEYS.promo, promo ?? '');
+  savePromo(promo: string | null): Promise<void> {
+    return this.write(this.session, KEYS.promo, promo ?? '');
   }
 
-  saveOrder(order: Order): void {
-    this.write(this.local, KEYS.order, JSON.stringify(order));
+  saveOrder(order: Order): Promise<void> {
+    return this.write(this.local, KEYS.order, JSON.stringify(order));
   }
 
-  private write(storage: KeyValueStorage, key: string, value: string): void {
+  private async write(storage: KeyValueStorage, key: string, value: string): Promise<void> {
     try {
-      storage.setItem(key, value);
+      await storage.setItem(key, value);
     } catch (error) {
       console.error(`Не вдалося зберегти «${key}»:`, error);
     }

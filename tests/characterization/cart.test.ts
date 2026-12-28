@@ -247,7 +247,7 @@ describe.each([original])('%s: збої сховища', (_version, Cart) => {
   });
 });
 
-describe.each([original, refactored])('%s: склад відповідає через Promise', (_version, Cart) => {
+describe.each([original])('%s: склад відповідає через Promise', (_version, Cart) => {
   it('перевірка залишку мовчки не працює', async () => {
     const cart = create(Cart, { stock: { getStock: async () => 0 } });
     expect(await cart.addItem(A, 5)).toBe(true);

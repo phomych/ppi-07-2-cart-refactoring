@@ -16,6 +16,7 @@ import type {
   ProductId,
 } from './types';
 
+/** Методи, які змінюють кошик, повертають Promise і виконуються по черзі. Суми рахуються одразу. */
 export class CartService {
   items: CartItem[] = [];
   promo: string | null = null;
@@ -24,6 +25,7 @@ export class CartService {
   private readonly inventory: Inventory;
   private readonly discounts = new DiscountCalculator();
   private readonly shipping = new ShippingCalculator();
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     storage: KeyValueStorage | null | undefined,
@@ -38,32 +40,31 @@ export class CartService {
    * @returns false, якщо товару бракує на складі
    * @throws {CartError} якщо кількість не є цілим числом від 1
    */
-  addItem(product: Product, qty: number | string = 1): boolean {
-    const item = this.find(product.id);
-    const quantity = parseQuantity(qty, 1) + (item?.qty ?? 0);
-    if (!this.isInStock(product.id, quantity)) return false;
+  addItem(product: Product, qty: number | string = 1): Promise<boolean> {
+    return this.enqueue(async () => {
+      const item = this.find(product.id);
+      const quantity = parseQuantity(qty, 1) + (item?.qty ?? 0);
+      if (!(await this.isInStock(product.id, quantity))) return false;
 
-    if (item) {
-      item.qty = quantity;
-    } else {
-      this.items.push({
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        weight: product.weight ?? DEFAULT_WEIGHT,
-        qty: quantity,
-      });
-    }
-    this.save();
-    return true;
+      if (item) {
+        item.qty = quantity;
+      } else {
+        this.items.push({
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          weight: product.weight ?? DEFAULT_WEIGHT,
+          qty: quantity,
+        });
+      }
+      await this.storage.saveItems(this.items);
+      return true;
+    });
   }
 
   /** @returns false, якщо товару немає в кошику */
-  removeItem(productId: ProductId): boolean {
-    if (!this.find(productId)) return false;
-    this.items = this.items.filter(({ id }) => id !== productId);
-    this.save();
-    return true;
+  removeItem(productId: ProductId): Promise<boolean> {
+    return this.enqueue(() => this.remove(productId));
   }
 
   /**
@@ -71,23 +72,27 @@ export class CartService {
    * @returns false, якщо товару немає в кошику або бракує на складі
    * @throws {CartError} якщо кількість не є цілим числом від 0
    */
-  updateQuantity(productId: ProductId, qty: number | string): boolean {
-    const quantity = parseQuantity(qty, 0);
-    if (quantity === 0) return this.removeItem(productId);
+  updateQuantity(productId: ProductId, qty: number | string): Promise<boolean> {
+    return this.enqueue(async () => {
+      const quantity = parseQuantity(qty, 0);
+      if (quantity === 0) return this.remove(productId);
 
-    const item = this.find(productId);
-    if (!item || !this.isInStock(productId, quantity)) return false;
-    item.qty = quantity;
-    this.save();
-    return true;
+      const item = this.find(productId);
+      if (!item || !(await this.isInStock(productId, quantity))) return false;
+      item.qty = quantity;
+      await this.storage.saveItems(this.items);
+      return true;
+    });
   }
 
   /** @returns false, якщо такого промокоду немає */
-  applyPromo(code: string): boolean {
-    if (typeof code !== 'string' || !PROMO_CODES.has(code.toUpperCase())) return false;
-    this.promo = code;
-    this.storage.savePromo(code);
-    return true;
+  applyPromo(code: string): Promise<boolean> {
+    return this.enqueue(async () => {
+      if (typeof code !== 'string' || !PROMO_CODES.has(code.toUpperCase())) return false;
+      this.promo = code;
+      await this.storage.savePromo(code);
+      return true;
+    });
   }
 
   getSubtotal(): number {
@@ -107,44 +112,62 @@ export class CartService {
     return roundMoney(this.getSubtotal() - this.getDiscount(user) + this.getShipping(address));
   }
 
-  checkout(user?: Customer | null, address?: Address | null): CheckoutResult {
-    if (this.items.length === 0) return { success: false, error: 'EMPTY_CART' };
+  /** Повторний виклик, поки перший ще триває, отримає EMPTY_CART і не створить друге замовлення */
+  checkout(user?: Customer | null, address?: Address | null): Promise<CheckoutResult> {
+    return this.enqueue(async () => {
+      if (this.items.length === 0) return { success: false, error: 'EMPTY_CART' };
 
-    const missing = this.items.find((item) => !this.isInStock(item.id, item.qty));
-    if (missing) return { success: false, error: 'OUT_OF_STOCK', productId: missing.id };
+      const inStock = await Promise.all(this.items.map((item) => this.isInStock(item.id, item.qty)));
+      const missing = this.items[inStock.indexOf(false)];
+      if (missing) return { success: false, error: 'OUT_OF_STOCK', productId: missing.id };
 
-    const order: Order = {
-      success: true,
-      id: Date.now(),
-      items: this.items,
-      subtotal: this.getSubtotal(),
-      discount: this.getDiscount(user),
-      shipping: this.getShipping(address),
-      total: this.getTotal(user, address),
-    };
-    this.storage.saveOrder(order);
+      const order: Order = {
+        success: true,
+        id: Date.now(),
+        items: this.items,
+        subtotal: this.getSubtotal(),
+        discount: this.getDiscount(user),
+        shipping: this.getShipping(address),
+        total: this.getTotal(user, address),
+      };
+      if (user) user.orders = (user.orders ?? 0) + 1;
+      this.items = [];
+      this.promo = null;
 
-    if (user) user.orders = (user.orders ?? 0) + 1;
-    this.items = [];
-    this.promo = null;
-    this.save();
-    this.storage.savePromo(null);
-    return order;
+      await this.storage.saveOrder(order);
+      await this.storage.saveItems(this.items);
+      await this.storage.savePromo(null);
+      return order;
+    });
   }
 
   /** Відновлює кошик і промокод після перезавантаження сторінки */
-  load(): CartItem[] {
-    this.items = this.storage.loadItems();
-    this.promo = this.storage.loadPromo();
-    return this.items;
+  load(): Promise<CartItem[]> {
+    return this.enqueue(async () => {
+      const items = await this.storage.loadItems();
+      this.promo = await this.storage.loadPromo();
+      this.items = items;
+      return items;
+    });
   }
 
-  private save(): void {
-    this.storage.saveItems(this.items);
+  /** Запускає дію після попередніх. Помилка однієї дії не зупиняє наступні */
+  private enqueue<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(action);
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 
-  private isInStock(productId: ProductId, quantity: number): boolean {
-    return !(this.inventory.getStock(productId) < quantity);
+  private async remove(productId: ProductId): Promise<boolean> {
+    if (!this.find(productId)) return false;
+    this.items = this.items.filter(({ id }) => id !== productId);
+    await this.storage.saveItems(this.items);
+    return true;
+  }
+
+  /** Невідомий залишок (undefined, NaN) означає, що товару немає */
+  private async isInStock(productId: ProductId, quantity: number): Promise<boolean> {
+    return (await this.inventory.getStock(productId)) >= quantity;
   }
 
   private find(productId: ProductId): CartItem | undefined {

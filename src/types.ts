@@ -25,13 +25,13 @@ export interface Address {
 
 /** Склад */
 export interface Inventory {
-  getStock(productId: ProductId): number;
+  getStock(productId: ProductId): number | Promise<number>;
 }
 
-/** Підходять localStorage і sessionStorage */
+/** Підходять localStorage, sessionStorage або асинхронне сховище з такими самими методами */
 export interface KeyValueStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+  getItem(key: string): string | null | Promise<string | null>;
+  setItem(key: string, value: string): void | Promise<void>;
 }
 
 export interface Order {
