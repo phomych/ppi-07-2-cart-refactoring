@@ -1,3 +1,4 @@
+import { CartStorage } from './cart-storage';
 import { DiscountCalculator } from './discount-calculator';
 import { roundMoney } from './money';
 import { DEFAULT_WEIGHT, PROMO_CODES } from './pricing-rules';
@@ -19,8 +20,7 @@ export class CartService {
   items: CartItem[] = [];
   promo: string | null = null;
 
-  private readonly storage: KeyValueStorage;
-  private readonly session: KeyValueStorage;
+  private readonly storage: CartStorage;
   private readonly inventory: Inventory;
   private readonly discounts = new DiscountCalculator();
   private readonly shipping = new ShippingCalculator();
@@ -30,8 +30,7 @@ export class CartService {
     inventory: Inventory,
     session?: KeyValueStorage | null,
   ) {
-    this.storage = storage ?? localStorage;
-    this.session = session ?? (typeof sessionStorage === 'undefined' ? this.storage : sessionStorage);
+    this.storage = new CartStorage(storage, session);
     this.inventory = inventory;
   }
 
@@ -87,7 +86,7 @@ export class CartService {
   applyPromo(code: string): boolean {
     if (typeof code !== 'string' || !PROMO_CODES.has(code.toUpperCase())) return false;
     this.promo = code;
-    this.session.setItem('promo', code);
+    this.storage.savePromo(code);
     return true;
   }
 
@@ -123,24 +122,25 @@ export class CartService {
       shipping: this.getShipping(address),
       total: this.getTotal(user, address),
     };
-    this.storage.setItem('lastOrder', JSON.stringify(order));
+    this.storage.saveOrder(order);
 
     if (user) user.orders = (user.orders ?? 0) + 1;
     this.items = [];
     this.promo = null;
     this.save();
+    this.storage.savePromo(null);
     return order;
   }
 
+  /** Відновлює кошик і промокод після перезавантаження сторінки */
   load(): CartItem[] {
-    const raw = this.storage.getItem('cart');
-    if (raw) this.items = JSON.parse(raw).items;
-    this.promo = this.session.getItem('promo');
+    this.items = this.storage.loadItems();
+    this.promo = this.storage.loadPromo();
     return this.items;
   }
 
-  save(): void {
-    this.storage.setItem('cart', JSON.stringify({ items: this.items }));
+  private save(): void {
+    this.storage.saveItems(this.items);
   }
 
   private isInStock(productId: ProductId, quantity: number): boolean {

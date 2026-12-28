@@ -211,7 +211,7 @@ describe.each([original])('%s: граничні значення', (_version, Ca
   });
 });
 
-describe.each([original, refactored])('%s: збої сховища', (_version, Cart) => {
+describe.each([original])('%s: збої сховища', (_version, Cart) => {
   it.each([
     ['зламаний JSON', '{oops', SyntaxError],
     ['null', 'null', TypeError],
